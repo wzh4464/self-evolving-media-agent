@@ -1051,8 +1051,13 @@ def main() -> int:
     # 所有子命令的输出（print、_log、ctx.log、run 的时间戳层）先过打码：日志里不许出现密钥
     # （2026-09-27：TMDB 报错把 api_key 明文带进了 run.log，见 runlog.Redacting）。
     with runlog.redacting(lambda s: notify.redact(cfg, s)):
-        warn_short_secrets(cfg)
-        return _dispatch(args, cfg)
+        try:
+            warn_short_secrets(cfg)
+            return _dispatch(args, cfg)
+        except Exception:
+            # 交给解释器打印时 stderr 已恢复，异常链里的请求 URL 就会原样进日志。
+            traceback.print_exc()
+            return EXIT_CRASH
 
 
 _SECRET_ENV = {"qbit_pass": "QBIT_PASS", "ab_pass": "AB_PASS", "tmdb_api_key": "TMDB_API_KEY",
