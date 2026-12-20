@@ -217,6 +217,11 @@ def _pick_key(show, season: int | None) -> str:
     return f"mikanpick:{show.tmdb_id or show.dir_name}:{'' if season is None else season}"
 
 
+def _mikan_page_is_pinned(sc) -> bool:
+    """选主页和查备用页时，只有明确指定了非空的番组页 ID 才限制来源。"""
+    return bool(getattr(sc, "mikan_id", "") and "mikan_id" in (sc.pinned or []))
+
+
 def _resolve_mikan_id(sc, show, cache, air: list[str] | None = None, log=None,
                       season: int | None = None) -> str | None:
     """找这部番（这一季）在 Mikan 上的番组 id。
@@ -235,7 +240,7 @@ def _resolve_mikan_id(sc, show, cache, air: list[str] | None = None, log=None,
     检测只许读媒体根；sidecar 里的 `mikan_id` 从此只由人写，这里只读它当候选。
     """
     stored = str(getattr(sc, "mikan_id", "") or "")
-    if stored and "mikan_id" in (sc.pinned or []):
+    if _mikan_page_is_pinned(sc):
         return stored
     key = _pick_key(show, season)
     remembered = str((cache.get_llm(key, ttl=PICK_TTL) or {}).get("id") or "")
@@ -529,7 +534,7 @@ class EpisodeAvailableDetector:
                 # 第 30、31 集在第三季的 3997 上，检测器静默跳过、从没报过）。按日期选页，不拿别季同集号凑数。
                 need = [ep for ep in missing[:MAX_PER_SHOW] if not by_ep.get(ep)]
                 looked = [mid]
-                if need and "mikan_id" not in (sc.pinned or []):
+                if need and not _mikan_page_is_pinned(sc):
                     for pid in _mikan_candidates(sc, show, cache, log=ctx.log, season=int(season_key)):
                         if pid in looked or len(looked) >= 4:
                             continue
