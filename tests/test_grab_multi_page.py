@@ -19,6 +19,7 @@ import pytest
 
 from harness import MikanItem, days_ago
 
+from media_agent import ledger
 from media_agent.plugins import grab
 from media_agent.plugins.grab import EpisodeAvailableDetector
 
@@ -50,9 +51,11 @@ def _build(lib, *, missing, page1_skip=(), page2_extra=(), page3_extra=(), page3
     p2 += list(page2_extra)
     p3 = [MikanItem(title=LOLI.format(show=SHOW, ep=n), pub=AIR[n]) for n in range(25, 37) if n not in page3_skip]
     p3 += list(page3_extra)
-    lib.mikan("5001", p1, search=[SHOW])
-    lib.mikan("5002", p2, search=[SHOW])
-    lib.mikan("5003", p3, search=[SHOW])
+    lib.mikan("5001", p1)
+    lib.mikan("5002", p2)
+    lib.mikan("5003", p3)
+    # 同一关键词只注册一次搜索结果，分开注册会被最后一页覆盖。
+    lib.web.mikan_search(SHOW, ["5002", "5001", "5003"])
     return sh
 
 
@@ -75,6 +78,27 @@ def test_pinned_page_does_not_grab_from_an_alternate_page(lib):
     assert "S01E30" not in _grabs(fs)
     [f] = [f for f in fs if f.subject == "S01E30"]
     assert f.evidence["mikan_pages"] == ["5002"]
+    [request] = lib.web.calls
+    assert request.endswith("bangumiId=5002")
+
+
+def test_empty_pinned_id_allows_fallback_and_records_each_source_page(lib):
+    sh = _build(lib, missing={6, 18, 30})
+    sh.sidecar(mikan_id="", pinned=["mikan_id"])
+
+    cycle = lib.cycle(detectors=[EpisodeAvailableDetector])
+
+    sc = lib.sidecar(SHOW)
+    assert sc.mikan_id == "" and sc.pinned == ["mikan_id"]
+    picked = _grabs(cycle.findings)
+    assert {slot: f.evidence["mikan_id"] for slot, f in picked.items()} == {
+        "S01E06": "5001", "S01E18": "5002", "S01E30": "5003",
+    }
+    rows, error = ledger.load_rows(lib.cfg.state_dir)
+    assert not error
+    assert {row.slot: row.evidence["mikan_id"] for row in rows.values()} == {
+        (1, 6): "5001", (1, 18): "5002", (1, 30): "5003",
+    }
 
 
 def test_wrong_season_on_primary_does_not_block_valid_alternate(lib):
