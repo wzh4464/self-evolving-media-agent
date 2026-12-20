@@ -12,6 +12,8 @@ from __future__ import annotations
 import io
 import sys
 
+import pytest
+
 from media_agent import cli, runlog
 
 KEY = "0123456789abcdef0123456789abcdef"
@@ -114,7 +116,8 @@ def test_every_cli_command_output_goes_through_redaction(monkeypatch, capsys):
 
     def fake_cmd(args, cfg):
         cli._log(f"[incomplete-season] TMDB 第 2 季集表读取失败：404 for url '{URL}'")
-        print(f"stdout 里也有 {KEY}")
+        print(f"stdout 里也有 {KEY[:16]}", end="", flush=True)
+        print(KEY[16:])
         return 0
 
     monkeypatch.setattr(cli, "cmd_runs", fake_cmd)
@@ -122,4 +125,37 @@ def test_every_cli_command_output_goes_through_redaction(monkeypatch, capsys):
     assert cli.main() == 0
     got = capsys.readouterr()
     assert KEY not in got.out and KEY not in got.err
+    assert got.out == "stdout 里也有 ***\n"
     assert "api_key=***" in got.err
+
+
+@pytest.mark.parametrize("command", ["scan", "diagnose", "apply"])
+def test_uncaught_command_error_is_redacted_before_stderr_is_restored(lib, monkeypatch, capsys, command):
+    lib.configure(tmdb_api_key=KEY, qbit_pass="")
+    monkeypatch.setattr(cli, "load_config", lambda: lib.cfg)
+
+    def crash(args, cfg):
+        raise RuntimeError(f"request failed: {URL}") from ValueError(f"upstream {KEY}")
+
+    monkeypatch.setattr(cli, f"cmd_{command}", crash)
+    monkeypatch.setattr(sys, "argv", ["media-agent", command])
+    before = sys.stdout, sys.stderr
+    assert cli.main() == cli.EXIT_CRASH
+    assert (sys.stdout, sys.stderr) == before
+    got = capsys.readouterr()
+    assert got.out == "" and KEY not in got.err
+    assert "Traceback (most recent call last)" in got.err
+    assert "ValueError: upstream ***" in got.err
+    assert "RuntimeError: request failed:" in got.err and "api_key=***" in got.err
+
+
+@pytest.mark.parametrize("interrupt", [KeyboardInterrupt, SystemExit])
+def test_interrupts_still_propagate(lib, monkeypatch, interrupt):
+    def stop(args, cfg):
+        raise interrupt
+
+    monkeypatch.setattr(cli, "load_config", lambda: lib.cfg)
+    monkeypatch.setattr(cli, "cmd_scan", stop)
+    monkeypatch.setattr(sys, "argv", ["media-agent", "scan"])
+    with pytest.raises(interrupt):
+        cli.main()

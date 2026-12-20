@@ -241,14 +241,16 @@ def test_read_only_commands_run_while_locked(argv, func, lock_path, monkeypatch,
     assert ran == [func]
 
 
-def test_lock_is_released_when_the_command_crashes(lock_path, monkeypatch):
+def test_lock_is_released_when_the_command_crashes(lock_path, monkeypatch, capsys):
     def boom(args, cfg):
         raise RuntimeError("detector exploded")
 
     monkeypatch.setattr(cli, "cmd_apply", boom)
-    with pytest.raises(RuntimeError):
-        _main(monkeypatch, "apply")
-    assert RunLock(lock_path, "after").acquire(wait=0)
+    assert _main(monkeypatch, "apply") == cli.EXIT_CRASH
+    assert "RuntimeError: detector exploded" in capsys.readouterr().err
+    after = RunLock(lock_path, "after")
+    assert after.acquire(wait=0)
+    after.release()
 
 
 # ------------------------------------------------------------------ 与 shell 工具互斥
