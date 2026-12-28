@@ -6,7 +6,7 @@
 
 English | [中文](README.zh.md)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 
 </div>
@@ -261,4 +261,4 @@ that are not up for debate (all of them, not just the first few), each one paid 
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.1](LICENSE)
